@@ -1,0 +1,2 @@
+# This file keeps the checkpoints directory in git
+# Actual .pth checkpoint files are ignored (too large)

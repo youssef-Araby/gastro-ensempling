@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+*.egg
+
+# Virtual environments
+venv/
+env/
+.venv/
+.env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# ===== LARGE DATA FILES - DO NOT COMMIT =====
+# Raw dataset (download separately)
+ensemble_framework/data/Gastrovision-data/
+
+# Organized dataset (generated from raw data)
+ensemble_framework/data/organized/
+
+# Numpy prediction arrays (large)
+*.npy
+
+# Model checkpoints (large binary files)
+ensemble_framework/checkpoints/**/*.pth
+!ensemble_framework/checkpoints/.gitkeep
+
+# Logs
+ensemble_framework/logs/
+*.log
+tensorboard_logs/
+
+# Keep directory structure with .gitkeep files
+!ensemble_framework/checkpoints/
+!ensemble_framework/checkpoints/phase1/
+!ensemble_framework/checkpoints/phase2/
+!ensemble_framework/checkpoints/phase3/
+!ensemble_framework/checkpoints/phase4/
+!ensemble_framework/checkpoints/phase5/
+
+# Results - KEEP JSON files for tracking progress
+# But exclude large numpy prediction files
+ensemble_framework/results/**/*.npy
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# OS
+Thumbs.db
+.DS_Store
