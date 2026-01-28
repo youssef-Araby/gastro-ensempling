@@ -1,0 +1,91 @@
+{
+  "timestamp": "2026-01-03 03:29:46",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3090 Ti",
+  "seed": 42,
+  "config": {
+    "learning_rate": 0.0001,
+    "weight_decay": 0.01,
+    "num_epochs": 50
+  },
+  "results": {
+    "convnext_tiny": {
+      "model_name": "convnext_tiny",
+      "val_accuracy": 0.8241965973534972,
+      "val_f1": 0.629302727514871,
+      "test_accuracy": 0.8310214375788146,
+      "test_f1_macro": 0.6231753531671038,
+      "test_f1_weighted": 0.8190591733473542,
+      "test_precision": 0.6841310021007031,
+      "test_recall": 0.6161081428018368,
+      "test_mcc": 0.8106263016874448,
+      "training_time_min": 6.9059517741203305,
+      "total_params": 27837046
+    },
+    "convnext_small": {
+      "model_name": "convnext_small",
+      "val_accuracy": 0.8298676748582231,
+      "val_f1": 0.6601732912656575,
+      "test_accuracy": 0.8373266078184111,
+      "test_f1_macro": 0.6803819933534853,
+      "test_f1_weighted": 0.8310888305446198,
+      "test_precision": 0.7122026068688496,
+      "test_recall": 0.6692098975091816,
+      "test_mcc": 0.8179681853521987,
+      "training_time_min": 10.616084011395772,
+      "total_params": 49471606
+    },
+    "swin_t": {
+      "model_name": "swin_t",
+      "val_accuracy": 0.8412098298676749,
+      "val_f1": 0.6740284676266384,
+      "test_accuracy": 0.8316519546027743,
+      "test_f1_macro": 0.6292002259837283,
+      "test_f1_weighted": 0.8196891555681668,
+      "test_precision": 0.6571594337379087,
+      "test_recall": 0.6253337290683725,
+      "test_mcc": 0.8113930231386332,
+      "training_time_min": 8.932481563091278,
+      "total_params": 27536272
+    },
+    "swin_s": {
+      "model_name": "swin_s",
+      "val_accuracy": 0.831758034026465,
+      "val_f1": 0.6568925655538899,
+      "test_accuracy": 0.8291298865069356,
+      "test_f1_macro": 0.6509573268423078,
+      "test_f1_weighted": 0.8222892256536054,
+      "test_precision": 0.6739228827698635,
+      "test_recall": 0.6454795224428811,
+      "test_mcc": 0.8086999197614678,
+      "training_time_min": 15.747109115123749,
+      "total_params": 48854176
+    },
+    "vit_b_16": {
+      "model_name": "vit_b_16",
+      "val_accuracy": 0.8078134845620668,
+      "val_f1": 0.6087354641184333,
+      "test_accuracy": 0.8114754098360656,
+      "test_f1_macro": 0.5962445453120244,
+      "test_f1_weighted": 0.7975671917437013,
+      "test_precision": 0.6333035310198211,
+      "test_recall": 0.5914459368858228,
+      "test_mcc": 0.7885051909985572,
+      "training_time_min": 14.159244159857431,
+      "total_params": 85815574
+    },
+    "efficientnet_v2_s": {
+      "model_name": "efficientnet_v2_s",
+      "val_accuracy": 0.8355387523629489,
+      "val_f1": 0.6692471450081753,
+      "test_accuracy": 0.8373266078184111,
+      "test_f1_macro": 0.6482587559602367,
+      "test_f1_weighted": 0.8273009413823387,
+      "test_precision": 0.6902207865125844,
+      "test_recall": 0.6394420306327531,
+      "test_mcc": 0.8178757903872682,
+      "training_time_min": 17.737805664539337,
+      "total_params": 20205670
+    }
+  }
+}

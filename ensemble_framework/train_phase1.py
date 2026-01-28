@@ -2,23 +2,40 @@
 Phase 1: Baseline Model Training for GastroVision
 =================================================
 Trains individual baseline models (DenseNet-121, DenseNet-169, ResNet-50, ResNet-152, EfficientNet-B0)
-Optimized for CPU training with smaller batch sizes and reduced epochs for testing.
+With FIXED SEED for reproducibility.
 """
 
 import os
 import sys
 import json
 import time
+import random
 from datetime import datetime
 import torch
 import torch.nn as nn
 import torch.optim as optim
-from torch.cuda.amp import GradScaler, autocast
+from torch.amp import GradScaler, autocast
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms, models
 from collections import OrderedDict
 import numpy as np
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, matthews_corrcoef
+
+# ============================================================
+# REPRODUCIBILITY - Fixed seed for all random operations
+# ============================================================
+SEED = 42
+
+def set_seed(seed):
+    """Set seed for reproducibility across all libraries."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False  # Disable for reproducibility (slightly slower)
+    os.environ['PYTHONHASHSEED'] = str(seed)
 
 # Configuration
 TRAIN_DIR = r"d:\gastro-ensampling\ensemble_framework\data\organized\train"
@@ -32,15 +49,14 @@ os.makedirs(CHECKPOINT_DIR, exist_ok=True)
 os.makedirs(RESULTS_DIR, exist_ok=True)
 
 # Training hyperparameters
-# NOTE: Original paper used: epochs=50, batch=32, lr=0.0001
+# NOTE: Matches original GastroVision paper exactly
 NUM_CLASSES = 22
 INPUT_SIZE = 224
-BATCH_SIZE = 8  # Small for CPU, override to 32 for GPU in run_training.py
-NUM_WORKERS = 0  # 0 for Windows compatibility
-LEARNING_RATE = 0.0001  # Matches original GastroVision paper
+BATCH_SIZE = 32  # Exactly as in original paper
+NUM_WORKERS = 8  # Optimized for Ryzen 9900X (12 cores) + RTX 3090 Ti - doesn't affect results, only speed
+LEARNING_RATE = 0.0001  # Exactly as in original paper
 WEIGHT_DECAY = 1e-4
-NUM_EPOCHS = 10  # Override to 50 for GPU in run_training.py
-PATIENCE = 10  # Early stopping patience
+NUM_EPOCHS = 50  # Exactly as in original paper
 
 # GastroVision dataset-specific normalization (from original paper)
 # Use these for fair comparison with paper results
@@ -52,7 +68,12 @@ GASTRO_STD = [0.3345, 0.2407, 0.2164]
 
 # Device setup
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-print(f"Using device: {DEVICE}")
+
+# Performance optimizations (don't affect results, only speed)
+if DEVICE.type == 'cuda':
+    torch.backends.cudnn.benchmark = True  # Auto-tune convolution algorithms
+    torch.backends.cuda.matmul.allow_tf32 = True  # Faster matrix operations on Ampere GPUs
+    torch.backends.cudnn.allow_tf32 = True
 
 # Baseline models as per GastroVision paper
 BASELINE_MODELS = [
@@ -83,51 +104,44 @@ def get_transforms(input_size, is_training=True):
 
 
 def create_model(model_name, num_classes, pretrained=True):
-    """Create a model with the specified architecture."""
+    """Create a model with the specified architecture.
+    
+    Uses Linear + LogSoftmax classifier to match original GastroVision paper.
+    """
     print(f"Creating model: {model_name}")
+    
+    # Classifier matching paper: Linear -> LogSoftmax
+    def make_classifier(in_features):
+        return nn.Sequential(
+            nn.Linear(in_features, num_classes),
+            nn.LogSoftmax(dim=1)
+        )
     
     if model_name == "densenet121":
         model = models.densenet121(weights='IMAGENET1K_V1' if pretrained else None)
-        model.classifier = nn.Linear(model.classifier.in_features, num_classes)
+        model.classifier = make_classifier(model.classifier.in_features)
         
     elif model_name == "densenet169":
         model = models.densenet169(weights='IMAGENET1K_V1' if pretrained else None)
-        model.classifier = nn.Linear(model.classifier.in_features, num_classes)
+        model.classifier = make_classifier(model.classifier.in_features)
         
     elif model_name == "resnet50":
         model = models.resnet50(weights='IMAGENET1K_V2' if pretrained else None)
-        model.fc = nn.Linear(model.fc.in_features, num_classes)
+        model.fc = make_classifier(model.fc.in_features)
         
     elif model_name == "resnet152":
         model = models.resnet152(weights='IMAGENET1K_V2' if pretrained else None)
-        model.fc = nn.Linear(model.fc.in_features, num_classes)
+        model.fc = make_classifier(model.fc.in_features)
         
     elif model_name == "efficientnet_b0":
         model = models.efficientnet_b0(weights='IMAGENET1K_V1' if pretrained else None)
-        model.classifier[1] = nn.Linear(model.classifier[1].in_features, num_classes)
+        in_features = model.classifier[1].in_features
+        model.classifier = make_classifier(in_features)
         
     else:
         raise ValueError(f"Unknown model: {model_name}")
     
     return model
-
-
-def get_weighted_sampler(dataset):
-    """Create a weighted sampler to handle class imbalance."""
-    class_counts = {}
-    for _, label in dataset.samples:
-        class_counts[label] = class_counts.get(label, 0) + 1
-    
-    weights = []
-    for _, label in dataset.samples:
-        weights.append(1.0 / class_counts[label])
-    
-    sampler = torch.utils.data.WeightedRandomSampler(
-        weights=weights,
-        num_samples=len(weights),
-        replacement=True
-    )
-    return sampler
 
 
 def train_epoch(model, dataloader, criterion, optimizer, device, scaler=None):
@@ -138,13 +152,15 @@ def train_epoch(model, dataloader, criterion, optimizer, device, scaler=None):
     all_labels = []
     
     for batch_idx, (inputs, labels) in enumerate(dataloader):
-        inputs, labels = inputs.to(device), labels.to(device)
+        # Non-blocking transfer for overlapped data loading
+        inputs = inputs.to(device, non_blocking=True)
+        labels = labels.to(device, non_blocking=True)
         
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)  # Slightly faster than zero_grad()
         
         # Forward pass (with mixed precision if available)
         if scaler is not None and device.type == 'cuda':
-            with autocast():
+            with autocast('cuda'):
                 outputs = model(inputs)
                 loss = criterion(outputs, labels)
             scaler.scale(loss).backward()
@@ -226,18 +242,17 @@ def train_model(model_name, train_loader, val_loader, device, num_epochs, checkp
     print(f"Total parameters: {total_params:,}")
     print(f"Trainable parameters: {trainable_params:,}")
     
-    # Loss and optimizer
-    criterion = nn.CrossEntropyLoss()
-    optimizer = optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
-    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=2)
+    # Loss and optimizer (matches paper exactly: LogSoftmax + NLLLoss)
+    criterion = nn.NLLLoss()
+    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', patience=4)  # Paper uses patience=4
     
     # Mixed precision scaler (for GPU)
-    scaler = GradScaler() if device.type == 'cuda' else None
+    scaler = GradScaler('cuda') if device.type == 'cuda' else None
     
-    # Training loop
+    # Training loop (no early stopping - train full 50 epochs like paper)
     best_val_acc = 0.0
     best_val_f1 = 0.0
-    patience_counter = 0
     history = {'train_loss': [], 'train_acc': [], 'val_loss': [], 'val_acc': [], 'val_f1': []}
     
     start_time = time.time()
@@ -270,11 +285,10 @@ def train_model(model_name, train_loader, val_loader, device, num_epochs, checkp
         history['val_acc'].append(val_metrics['accuracy'])
         history['val_f1'].append(val_metrics['f1_macro'])
         
-        # Save best model
+        # Save best model (no early stopping)
         if val_metrics['accuracy'] > best_val_acc:
             best_val_acc = val_metrics['accuracy']
             best_val_f1 = val_metrics['f1_macro']
-            patience_counter = 0
             
             checkpoint_path = os.path.join(checkpoint_dir, f"{model_name}_best.pth")
             torch.save({
@@ -286,11 +300,6 @@ def train_model(model_name, train_loader, val_loader, device, num_epochs, checkp
                 'history': history
             }, checkpoint_path)
             print(f"✓ Saved best model (Val Acc: {best_val_acc:.4f})")
-        else:
-            patience_counter += 1
-            if patience_counter >= PATIENCE:
-                print(f"Early stopping triggered after {epoch+1} epochs")
-                break
     
     total_time = time.time() - start_time
     print(f"\nTraining completed in {total_time/60:.1f} minutes")
@@ -305,18 +314,21 @@ def train_model(model_name, train_loader, val_loader, device, num_epochs, checkp
 
 def evaluate_on_test(model, test_loader, device, class_names=None):
     """Evaluate model on test set."""
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.NLLLoss()
     metrics, preds, labels, probs = validate(model, test_loader, criterion, device)
     return metrics, preds, labels, probs
 
 
 def main():
     """Main training function."""
+    # Set seed FIRST for reproducibility
+    set_seed(SEED)
     print("="*70)
     print("PHASE 1: BASELINE MODEL TRAINING")
     print("GastroVision Ensemble Learning Project")
     print("="*70)
     print(f"\nStart Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"Random Seed: {SEED} (for reproducibility)")
     print(f"Device: {DEVICE}")
     print(f"Batch Size: {BATCH_SIZE}")
     print(f"Learning Rate: {LEARNING_RATE}")
@@ -344,51 +356,44 @@ def main():
     with open(os.path.join(RESULTS_DIR, "class_names.json"), "w") as f:
         json.dump(class_names, f, indent=2)
     
-    # Create weighted sampler for class imbalance
-    train_sampler = get_weighted_sampler(train_dataset)
+    # Create data loaders (original paper uses shuffle=True, no weighted sampling)
+    # Performance settings: pin_memory, persistent_workers, prefetch_factor (don't affect results)
+    loader_kwargs = {
+        'batch_size': BATCH_SIZE,
+        'num_workers': NUM_WORKERS,
+        'pin_memory': True if DEVICE.type == 'cuda' else False,
+        'persistent_workers': True if NUM_WORKERS > 0 else False,  # Keep workers alive between epochs
+        'prefetch_factor': 2 if NUM_WORKERS > 0 else None,  # Prefetch batches
+    }
     
-    # Create data loaders
-    train_loader = DataLoader(
-        train_dataset, 
-        batch_size=BATCH_SIZE, 
-        sampler=train_sampler,
-        num_workers=NUM_WORKERS,
-        pin_memory=True if DEVICE.type == 'cuda' else False
-    )
-    val_loader = DataLoader(
-        val_dataset, 
-        batch_size=BATCH_SIZE, 
-        shuffle=False,
-        num_workers=NUM_WORKERS
-    )
-    test_loader = DataLoader(
-        test_dataset, 
-        batch_size=BATCH_SIZE, 
-        shuffle=False,
-        num_workers=NUM_WORKERS
-    )
+    train_loader = DataLoader(train_dataset, shuffle=True, **loader_kwargs)
+    val_loader = DataLoader(val_dataset, shuffle=False, **loader_kwargs)
+    test_loader = DataLoader(test_dataset, shuffle=False, **loader_kwargs)
     
     # Train each baseline model
     all_results = {}
     
-    # Load existing results to skip already-trained models
-    results_file = os.path.join(RESULTS_DIR, "phase1_results.json")
-    existing_results = {}
-    if os.path.exists(results_file):
-        with open(results_file, "r") as f:
-            existing_data = json.load(f)
-            existing_results = existing_data.get("results", {})
-            all_results = {k: {"test_metrics": v} for k, v in existing_results.items()}
+    # Check which models already have checkpoints AND test results
+    trained_models = []
+    for model_name in BASELINE_MODELS:
+        checkpoint_file = os.path.join(CHECKPOINT_DIR, f"{model_name}_best.pth")
+        test_results_file = os.path.join(RESULTS_DIR, f"{model_name}_test_probs.npy")
+        if os.path.exists(checkpoint_file) and os.path.exists(test_results_file):
+            trained_models.append(model_name)
+            print(f"✓ {model_name}: checkpoint + test results found")
+        elif os.path.exists(checkpoint_file):
+            print(f"⚠ {model_name}: checkpoint found but missing test results - will re-evaluate")
+        else:
+            print(f"⏳ {model_name}: not trained yet")
     
-    # Train all baseline models, skipping already-trained ones
-    models_to_train = [m for m in BASELINE_MODELS if m not in existing_results]
+    # Only train models that don't have both checkpoint and test results
+    models_to_train = [m for m in BASELINE_MODELS if m not in trained_models]
     
     if not models_to_train:
-        print("\n✓ All models already trained! Results in:", results_file)
+        print("\n✓ All models already trained!")
         return
     
     print(f"\nModels to train: {models_to_train}")
-    print(f"Already trained: {list(existing_results.keys())}")
     
     for model_name in models_to_train:
         try:

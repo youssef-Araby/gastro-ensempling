@@ -4,50 +4,48 @@
 Medical image classification framework for gastrointestinal endoscopy images using ensemble deep learning. Implements a 5-phase research approach from baseline models to hybrid ensembles. **Built on top of the original GastroVision paper** (source code in `GastroVision/Source/`).
 
 ## Current Status
-- **Phase 1**: Only `densenet121` trained (CPU-only, took too long for remaining models)
-- **Next**: Complete Phase 1 on GPU, then proceed to ensembles
-- Collaboration workflow set up for GPU training on Apple Silicon (M4)
+- **Phase 1**: ✅ COMPLETE - All 5 baseline models trained with SEED=42
+- **Phase 2**: ✅ COMPLETE - Ensemble methods (Voting, Stacking)
+- Best baseline: DenseNet-169 (82.72% accuracy, 0.6378 F1 Macro)
+- Best ensemble: Hard Voting (83.86% accuracy, 0.6466 F1 Macro) → **+1.14%**
 
 ## Architecture & Data Flow
 
 ```
-├── run_training.py     # ⭐ ONE-FILE TRAINING ENTRY - auto-detects GPU/MPS/CPU
 ├── ensemble_framework/
+│   ├── train_phase1.py     # Phase 1: Baseline training (COMPLETE)
+│   ├── train_phase2.py     # Phase 2: Ensemble methods (TODO)
 │   ├── config.py           # Central config: models, hyperparams, phases
-│   ├── train_phase1.py     # Phase 1 training logic
-│   ├── run_experiments.py  # Full experiment orchestrator (all 5 phases)
 │   ├── organize_data.py    # Raw data → train/val/test splits
 │   ├── models/
 │   │   ├── model_factory.py     # Creates all backbones
-│   │   └── ensemble_methods.py  # Voting, Bagging, Boosting, Stacking
+│   │   └── ensemble_methods.py  # Voting, Stacking implementations
 │   ├── data/
-│   │   └── data_utils.py        # DataLoaders, transforms, WeightedRandomSampler
-│   ├── training/
-│   │   └── trainer.py           # Trainer class with mixed precision
-│   └── evaluation/
-│       └── metrics.py           # MCC, F1, AUC-ROC, confusion matrices
-└── GastroVision/               # Original paper code (reference implementation)
-    ├── Source/                 # Original training scripts
-    └── Split/                  # Official train/val/test CSV splits
+│   │   └── data_utils.py        # DataLoaders, transforms
+│   ├── checkpoints/phase1/      # Trained model weights (.pth)
+│   └── results/phase1/          # Predictions (.npy) and metrics
+├── scripts/                     # Utility scripts
+├── docs/                        # Documentation (PHASE1_RESULTS.md)
+└── GastroVision/               # Original paper code (reference)
 ```
 
 ## Critical Patterns
 
-### Model Classifier Heads
-Each architecture has a different classifier attribute. Reference [model_factory.py](ensemble_framework/models/model_factory.py#L40-L130):
+### Reproducibility (IMPORTANT)
+All training uses SEED=42 for reproducibility:
 ```python
-# DenseNet: model.classifier
-# ResNet: model.fc  
-# EfficientNet: model.classifier[1]
-# ConvNeXt: model.classifier[2]
-# Swin: model.head
-# ViT: model.heads.head
-# MaxViT: model.classifier[5]
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.backends.cudnn.deterministic = True
 ```
 
-### Class Imbalance Handling
-GastroVision has severe imbalance (some classes <10 samples). Always use:
-- `WeightedRandomSampler` via `create_dataloaders(use_weighted_sampling=True)` in [data_utils.py](ensemble_framework/data/data_utils.py)
+### Model Classifier Heads (matches paper)
+All models use `Linear + LogSoftmax` classifier with `NLLLoss`:
+```python
+nn.Sequential(nn.Linear(in_features, 22), nn.LogSoftmax(dim=1))
+```
 - `CLASS_NAMES` contains 22 classes (filtered to >5 samples from original 27)
 
 ### Excluded Classes (from original 27)

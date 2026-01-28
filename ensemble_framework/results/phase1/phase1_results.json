@@ -1,22 +1,62 @@
 {
-  "timestamp": "2026-01-02 00:37:57",
-  "device": "cpu",
+  "timestamp": "2026-01-03 01:16:19",
+  "device": "cuda",
   "config": {
-    "batch_size": 8,
-    "learning_rate": 0.001,
-    "num_epochs": 10,
+    "batch_size": 32,
+    "learning_rate": 0.0001,
+    "num_epochs": 50,
     "input_size": 224
   },
   "results": {
     "densenet121": {
-      "val_accuracy": 0.594833018273472,
-      "val_f1": 0.4738013722431001,
-      "test_accuracy": 0.6128625472887768,
-      "test_f1_macro": 0.49745483781609906,
-      "test_f1_weighted": 0.6284359083222323,
-      "test_precision": 0.5098865826447556,
-      "test_recall": 0.5581272975190885,
-      "test_mcc": 0.5788410287041865
+      "val_accuracy": 0.8386893509766856,
+      "val_f1": 0.6780064795129683,
+      "test_accuracy": 0.8215636822194199,
+      "test_f1_macro": 0.6283423598109014,
+      "test_f1_weighted": 0.8103189930814096,
+      "test_precision": 0.6790660269519159,
+      "test_recall": 0.6109772231820503,
+      "test_mcc": 0.7999303458194983
+    },
+    "densenet169": {
+      "val_accuracy": 0.8267170762444864,
+      "val_f1": 0.6548115496135463,
+      "test_accuracy": 0.8272383354350568,
+      "test_f1_macro": 0.6377881542787519,
+      "test_f1_weighted": 0.8168112640697839,
+      "test_precision": 0.6802713838274196,
+      "test_recall": 0.6211134044898367,
+      "test_mcc": 0.8061923116449121
+    },
+    "resnet50": {
+      "val_accuracy": 0.8210459987397606,
+      "val_f1": 0.6317456303888078,
+      "test_accuracy": 0.819672131147541,
+      "test_f1_macro": 0.6087701300053177,
+      "test_f1_weighted": 0.8081448069195086,
+      "test_precision": 0.6500692548455874,
+      "test_recall": 0.5954701227847159,
+      "test_mcc": 0.7978836622153204
+    },
+    "resnet152": {
+      "val_accuracy": 0.8185255198487713,
+      "val_f1": 0.6176703544650032,
+      "test_accuracy": 0.8165195460277428,
+      "test_f1_macro": 0.6216392655683196,
+      "test_f1_weighted": 0.8077226813607153,
+      "test_precision": 0.6455270986087697,
+      "test_recall": 0.6133372580696064,
+      "test_mcc": 0.7944778127420298
+    },
+    "efficientnet_b0": {
+      "val_accuracy": 0.8103339634530561,
+      "val_f1": 0.6503498022868458,
+      "test_accuracy": 0.807061790668348,
+      "test_f1_macro": 0.6046445276417534,
+      "test_f1_weighted": 0.796242595849603,
+      "test_precision": 0.6510634710550686,
+      "test_recall": 0.5873474748001262,
+      "test_mcc": 0.783744555821571
     }
   }
 }
